@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#111827">
+<link rel="manifest" href="manifest.webmanifest">
+<title>Такси — расчёт маршрута</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1220;--panel:#151f30;--muted:#9aa8bb;--line:#29364a;--accent:#f4b942;--green:#35c58a}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:#f7f9fc;font:16px system-ui,-apple-system,Segoe UI,sans-serif}
+main{max-width:560px;margin:auto;padding:18px 15px 40px}
+h1{font-size:25px;margin:6px 0 4px} .sub{color:var(--muted);font-size:13px;margin-bottom:18px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:15px;margin:12px 0}
+label{display:block;color:#b9c5d5;font-size:13px;margin:10px 0 6px}
+input,select,button{width:100%;border-radius:11px;border:1px solid var(--line);background:#0d1727;color:#fff;padding:13px;font:inherit;min-height:48px}
+button{background:var(--accent);border:0;color:#171717;font-weight:750;cursor:pointer}
+button.secondary{background:#263449;color:#fff;border:1px solid #3a4b64}
+button.danger{background:#4b2730;color:#ffdce1;border:1px solid #713d49}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+small,.hint{color:var(--muted);font-size:12px;line-height:1.45}
+.result{font-size:36px;font-weight:850;color:var(--green);margin:5px 0}
+.stat{display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px solid var(--line)}
+.stat:last-child{border:0}
+#status{margin-top:10px;color:var(--muted);font-size:13px;white-space:pre-wrap}
+.tariff{display:grid;grid-template-columns:1fr 110px 42px;gap:7px;align-items:center;margin:8px 0}
+.tariff input{min-width:0;padding:10px}
+.tariff button{padding:8px;min-height:42px}
+.suggestions{background:#0d1727;border:1px solid var(--line);border-radius:10px;margin-top:4px;overflow:hidden}
+.suggestions button{background:transparent;color:#fff;text-align:left;border-radius:0;border-bottom:1px solid var(--line);font-size:13px;font-weight:400}
+.hidden{display:none!important}
+footer{color:#7f8da2;font-size:11px;text-align:center;margin:20px 5px}
+</style>
+</head>
+<body>
+<main>
+  <h1>Такси — калькулятор</h1>
+  <div class="sub">Автомобильный маршрут по дорогам · 3 независимых профиля</div>
+
+  <section class="card">
+    <label for="driver">Профиль водителя</label>
+    <select id="driver">
+      <option value="0">Водитель 1</option><option value="1">Водитель 2</option><option value="2">Водитель 3</option>
+    </select>
+    <div class="hint">Тарифы и настройки сохраняются отдельно на этом телефоне для каждого водителя.</div>
+  </section>
+
+  <section class="card">
+    <h3 style="margin:0 0 4px">Маршрут</h3>
+    <label for="from">Точка А — откуда</label>
+    <input id="from" placeholder="Например: Шебекино, улица Ленина, 1" autocomplete="off">
+    <div id="fromList" class="suggestions hidden"></div>
+    <label for="to">Точка Б — куда</label>
+    <input id="to" placeholder="Например: Белгород, Соборная площадь" autocomplete="off">
+    <div id="toList" class="suggestions hidden"></div>
+    <label for="tariffSelect">Тариф</label>
+    <select id="tariffSelect"></select>
+    <button id="calc" style="margin-top:13px">Рассчитать стоимость</button>
+    <div id="status" role="status">Для поиска адресов и маршрута добавь бесплатный API-ключ в настройках ниже.</div>
+  </section>
+
+  <section class="card hidden" id="resultCard">
+    <div class="hint">Предварительная стоимость поездки</div>
+    <div class="result" id="price">— ₽</div>
+    <div class="stat"><span>Расстояние по дорогам</span><b id="distance">—</b></div>
+    <div class="stat"><span>Цена за километр</span><b id="rate">—</b></div>
+    <div class="stat"><span>Тариф</span><b id="tariffName">—</b></div>
+    <div class="hint" style="margin-top:10px">Расчёт без учёта ожидания, платных дорог, подачи и дополнительных услуг.</div>
+  </section>
+
+  <section class="card">
+    <h3 style="margin:0 0 5px">Тарифы этого водителя</h3>
+    <div id="tariffs"></div>
+    <button class="secondary" id="addTariff" style="margin-top:8px">＋ Добавить тариф</button>
+    <div class="hint" style="margin-top:9px">Укажи свою цену за километр. Изменения сохраняются автоматически.</div>
+  </section>
+
+  <section class="card">
+    <h3 style="margin:0 0 5px">Настройки маршрута</h3>
+    <label for="apiKey">Бесплатный ключ HeiGIT / openrouteservice</label>
+    <input id="apiKey" type="password" placeholder="Вставь API-ключ сюда">
+    <div class="hint" style="margin-top:7px">Ключ хранится только в браузере этого телефона. Не отправляй его в общий чат и не публикуй в открытом доступе.</div>
+    <button class="secondary" id="saveKey" style="margin-top:10px">Сохранить ключ</button>
+    <div class="hint" style="margin-top:10px">Получить бесплатный ключ: <a href="https://account.heigit.org/" target="_blank" rel="noopener" style="color:#f4b942">account.heigit.org</a>. Стандартный план включает лимиты на запросы.</div>
+  </section>
+  <footer>Картографические данные © OpenStreetMap contributors · Маршрут: openrouteservice / HeiGIT. Точность адресов зависит от картографических данных.</footer>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const STORE = 'taxiCalcProfilesV1';
+const KEY = 'taxiCalcHeigitKey';
+const defaults = () => [
+  {name:'Город',rate:35},{name:'Область',rate:40},{name:'Межгород',rate:45}
+];
+let profiles = loadProfiles(), selected = 0, coords = {from:null,to:null}, debounce = {};
+function loadProfiles(){
+  try{
+    const p=JSON.parse(localStorage.getItem(STORE));
+    if(Array.isArray(p)&&p.length===3) return p;
+  }catch(e){}
+  return [0,1,2].map((_,i)=>({label:`Водитель ${i+1}`,tariffs:defaults()}));
+}
+function save(){localStorage.setItem(STORE,JSON.stringify(profiles));}
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+function renderTariffs(){
+  const p=profiles[selected]; $('tariffs').innerHTML='';
+  p.tariffs.forEach((t,i)=>{
+    const div=document.createElement('div');div.className='tariff';
+    div.innerHTML=`<input aria-label="Название тарифа" value="${esc(t.name)}" data-name="${i}"><input aria-label="Цена за километр" type="number" min="0" step="1" value="${Number(t.rate)||0}" data-rate="${i}"><button class="danger" data-del="${i}" aria-label="Удалить тариф">×</button>`;
+    $('tariffs').appendChild(div);
+  });
+  $('tariffSelect').innerHTML=p.tariffs.map((t,i)=>`<option value="${i}">${esc(t.name)} — ${Number(t.rate)||0} ₽/км</option>`).join('');
+}
+$('tariffs').addEventListener('input',e=>{
+  const n=e.target.dataset.name, r=e.target.dataset.rate;
+  if(n!==undefined){profiles[selected].tariffs[+n].name=e.target.value;}
+  if(r!==undefined){profiles[selected].tariffs[+r].rate=Math.max(0,Number(e.target.value)||0);}
+  save(); const old=$('tariffSelect').value;renderTariffSelect();$('tariffSelect').value=old;
+});
+function renderTariffSelect(){ $('tariffSelect').innerHTML=profiles[selected].tariffs.map((t,i)=>`<option value="${i}">${esc(t.name)} — ${Number(t.rate)||0} ₽/км</option>`).join('');}
+$('tariffs').addEventListener('click',e=>{
+  if(e.target.dataset.del!==undefined){
+    const i=+e.target.dataset.del;
+    if(profiles[selected].tariffs.length<2){alert('Нужен хотя бы один тариф.');return;}
+    profiles[selected].tariffs.splice(i,1);save();renderTariffs();
+  }
+});
+$('addTariff').onclick=()=>{
+  profiles[selected].tariffs.push({name:'Новый тариф',rate:0});save();renderTariffs();
+};
+$('driver').onchange=()=>{
+  selected=Number($('driver').value);coords={from:null,to:null};$('resultCard').classList.add('hidden');renderTariffs();
+};
+$('saveKey').onclick=()=>{localStorage.setItem(KEY,$('apiKey').value.trim());$('status').textContent='Ключ сохранён на этом телефоне.';};
+$('apiKey').value=localStorage.getItem(KEY)||'';
+
+async function geocode(q){
+  const key=localStorage.getItem(KEY);
+  if(!key) throw new Error('Сначала добавь API-ключ в настройках.');
+  const url='https://api.heigit.org/pelias/v1/search?text='+encodeURIComponent(q)+'&size=5';
+  const res=await fetch(url,{headers:{Authorization:key}});
+  if(!res.ok) throw new Error('Поиск адреса: ошибка '+res.status+'. Проверь ключ и доступ к Geocoding.');
+  const data=await res.json();
+  return (data.features||[]).map(f=>({label:f.properties.label,coord:f.geometry.coordinates}));
+}
+function setupSuggest(inputId,listId,which){
+  const inp=$(inputId),list=$(listId);
+  inp.addEventListener('input',()=>{
+    coords[which]=null;clearTimeout(debounce[which]);
+    const q=inp.value.trim();if(q.length<3){list.classList.add('hidden');return;}
+    debounce[which]=setTimeout(async()=>{
+      try{
+        const results=await geocode(q);list.innerHTML='';
+        if(!results.length){list.classList.add('hidden');return;}
+        results.forEach(item=>{
+          const b=document.createElement('button');b.type='button';b.textContent=item.label;
+          b.onclick=()=>{inp.value=item.label;coords[which]=item.coord;list.classList.add('hidden');};
+          list.appendChild(b);
+        });list.classList.remove('hidden');
+      }catch(err){$('status').textContent=err.message;}
+    },550);
+  });
+  inp.addEventListener('blur',()=>setTimeout(()=>list.classList.add('hidden'),250));
+}
+setupSuggest('from','fromList','from');setupSuggest('to','toList','to');
+
+$('calc').onclick=async()=>{
+  $('resultCard').classList.add('hidden');
+  try{
+    const key=localStorage.getItem(KEY);if(!key)throw new Error('Добавь API-ключ в настройках.');
+    if(!coords.from || !coords.to) throw new Error('Выбери оба адреса из выпадающих подсказок, чтобы координаты были точными.');
+    const ti=Number($('tariffSelect').value), tariff=profiles[selected].tariffs[ti];
+    if(!tariff)throw new Error('Добавь тариф.');
+    $('status').textContent='Строю автомобильный маршрут…';
+    const res=await fetch('https://api.heigit.org/openrouteservice/v2/directions/driving-car/json',{
+      method:'POST',headers:{'Authorization':key,'Content-Type':'application/json','Accept':'application/json'},
+      body:JSON.stringify({coordinates:[coords.from,coords.to]})
+    });
+    if(!res.ok){let msg='';try{msg=(await res.json()).error?.message||'';}catch(e){}throw new Error('Маршрутизатор вернул '+res.status+'. '+msg+' Проверь ключ и лимиты.');}
+    const data=await res.json(), metres=data.routes?.[0]?.summary?.distance;
+    if(!Number.isFinite(metres))throw new Error('Не удалось получить расстояние для этого маршрута.');
+    const km=metres/1000, total=Math.ceil(km*Number(tariff.rate));
+    $('distance').textContent=km.toFixed(1)+' км';$('rate').textContent=tariff.rate+' ₽/км';
+    $('tariffName').textContent=tariff.name;$('price').textContent=total.toLocaleString('ru-RU')+' ₽';
+    $('resultCard').classList.remove('hidden');$('status').textContent='Готово. Маршрут рассчитан по автомобильным дорогам.';
+  }catch(err){$('status').textContent=err.message;}
+};
+renderTariffs();
+if('serviceWorker' in navigator) window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
+</script>
+</body></html>
